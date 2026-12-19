@@ -1,0 +1,1 @@
+{"mcpServers":{"grafana":{"args":["mcp-grafana"],"command":"uvx","env":{"GRAFANA_SERVICE_ACCOUNT_TOKEN":"<paste service account token, never commit the real one>","GRAFANA_URL":"http://localhost:3000"}}}}

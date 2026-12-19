@@ -1,0 +1,29 @@
+# Grafana Cloud mode: no local Grafana. Collector forwards traces, logs and
+# metrics to your Grafana Cloud stack. Dashboard lives in the cloud stack.
+#   cp .env.example .env   # fill GRAFANA_CLOUD_* values
+#   docker compose -f docker-compose.cloud.yml up --build -d
+services:
+  collector:
+    image: otel/opentelemetry-collector-contrib:0.116.1
+    command: ["--config=/etc/otelcol/config.yaml"]
+    environment:
+      GRAFANA_CLOUD_OTLP_ENDPOINT: ${GRAFANA_CLOUD_OTLP_ENDPOINT}
+      GRAFANA_CLOUD_AUTH: ${GRAFANA_CLOUD_AUTH}
+    ports:
+      - "4317:4317"
+      - "4318:4318"
+    volumes:
+      - ./docker/otelcol-config-cloud.yaml:/etc/otelcol/config.yaml:ro
+
+  demo-app:
+    build:
+      context: .
+      dockerfile: demo/Dockerfile
+    ports:
+      - "8000:8000"
+    environment:
+      LLM_MODE: mock
+      OTLP_ENDPOINT: http://collector:4317
+      MCP_BASE_URL: http://127.0.0.1:8000
+    depends_on:
+      - collector

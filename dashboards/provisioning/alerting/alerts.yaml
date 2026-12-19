@@ -1,0 +1,330 @@
+apiVersion: 1
+contactPoints:
+  - orgId: 1
+    name: pakad-noop
+    receivers:
+      - uid: pakad-noop-webhook
+        type: webhook
+        settings:
+          url: http://127.0.0.1:9/pakad-noop
+          httpMethod: POST
+        disableResolveMessage: false
+policies:
+  - orgId: 1
+    receiver: pakad-noop
+    group_by: [grafana_folder, alertname]
+    group_wait: 30s
+    group_interval: 5m
+    repeat_interval: 4h
+groups:
+  - orgId: 1
+    name: pakad-track4
+    folder: PAKAD Track 4
+    interval: 1m
+    rules:
+      - uid: pakad-silent-http200
+        title: Silent HTTP 200 failures
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange:
+              from: 900
+              to: 0
+            datasourceUid: prometheus
+            model:
+              datasource:
+                type: prometheus
+                uid: prometheus
+              editorMode: code
+              expr: '(sum(rate(llm_requests_total{outcome="silent_failure"}[10m])) / clamp_min(sum(rate(llm_requests_total[10m])), 0.001)) and (sum(increase(llm_requests_total[10m])) > 20)'
+              instant: true
+              range: false
+              refId: A
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              datasource:
+                type: __expr__
+                uid: __expr__
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator:
+                    type: gt
+                    params: [0.05]
+                  operator:
+                    type: and
+                  query:
+                    params: [C]
+                  reducer:
+                    type: last
+              refId: C
+        dashboardUid: pakad-track4
+        panelId: 8
+        noDataState: OK
+        execErrState: OK
+        for: 2m
+        annotations:
+          summary: 'Silent failure ratio above 5% with real traffic. HTTP is green, answers are wrong.'
+          runbook: 'Open dashboard Request rate by outcome, then Tempo traces with llm.quality.breach=true, then Loki logs for the same trace_id.'
+          dashboard: '/d/pakad-track4/llm-observability?viewPanel=8'
+        labels:
+          team: pakad
+          track: track4
+          severity: critical
+        isPaused: false
+      - uid: pakad-error-429
+        title: High error / rate-limit rate
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange:
+              from: 900
+              to: 0
+            datasourceUid: prometheus
+            model:
+              datasource:
+                type: prometheus
+                uid: prometheus
+              editorMode: code
+              expr: '(sum(rate(llm_requests_total{outcome=~"error|rate_limited"}[5m])) / clamp_min(sum(rate(llm_requests_total[5m])), 0.001)) and (sum(increase(llm_requests_total[5m])) > 20)'
+              instant: true
+              range: false
+              refId: A
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              datasource:
+                type: __expr__
+                uid: __expr__
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator:
+                    type: gt
+                    params: [0.05]
+                  operator:
+                    type: and
+                  query:
+                    params: [C]
+                  reducer:
+                    type: last
+              refId: C
+        dashboardUid: pakad-track4
+        panelId: 8
+        noDataState: OK
+        execErrState: OK
+        for: 2m
+        annotations:
+          summary: 'Error + 429 ratio above 5% with real traffic.'
+          runbook: 'Check outcome split on the dashboard, then Tempo spans for provider status, then Loki around the spike.'
+          dashboard: '/d/pakad-track4/llm-observability?viewPanel=8'
+        labels:
+          team: pakad
+          track: track4
+          severity: warning
+        isPaused: false
+      - uid: pakad-p95-latency
+        title: p95 latency SLO breach
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange:
+              from: 900
+              to: 0
+            datasourceUid: prometheus
+            model:
+              datasource:
+                type: prometheus
+                uid: prometheus
+              editorMode: code
+              expr: 'histogram_quantile(0.95, sum by (le) (rate(llm_request_duration_seconds_bucket[5m]))) and (sum(increase(llm_requests_total[5m])) > 20)'
+              instant: true
+              range: false
+              refId: A
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              datasource:
+                type: __expr__
+                uid: __expr__
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator:
+                    type: gt
+                    params: [2.5]
+                  operator:
+                    type: and
+                  query:
+                    params: [C]
+                  reducer:
+                    type: last
+              refId: C
+        dashboardUid: pakad-track4
+        panelId: 9
+        noDataState: OK
+        execErrState: OK
+        for: 5m
+        annotations:
+          summary: 'p95 latency above 2.5s with real traffic.'
+          runbook: 'Click a latency exemplar into Tempo. Longest span wins: retrieval, LLM call, or MCP tool.'
+          dashboard: '/d/pakad-track4/llm-observability?viewPanel=9'
+        labels:
+          team: pakad
+          track: track4
+          severity: warning
+        isPaused: false
+      - uid: pakad-mcp-retry-loop
+        title: MCP retry loop
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange:
+              from: 900
+              to: 0
+            datasourceUid: prometheus
+            model:
+              datasource:
+                type: prometheus
+                uid: prometheus
+              editorMode: code
+              expr: '(sum(rate(llm_mcp_retries_total[5m])) / clamp_min(sum(rate(llm_mcp_calls_total[5m])), 0.001)) and (sum(increase(llm_mcp_calls_total[5m])) > 20)'
+              instant: true
+              range: false
+              refId: A
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              datasource:
+                type: __expr__
+                uid: __expr__
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator:
+                    type: gt
+                    params: [0.5]
+                  operator:
+                    type: and
+                  query:
+                    params: [C]
+                  reducer:
+                    type: last
+              refId: C
+        dashboardUid: pakad-track4
+        panelId: 20
+        noDataState: OK
+        execErrState: OK
+        for: 2m
+        annotations:
+          summary: 'More than 0.5 retries per MCP call with real MCP traffic.'
+          runbook: 'Dashboard MCP retries by tool names the tool. Tempo spans with mcp.tool.name show the loop.'
+          dashboard: '/d/pakad-track4/llm-observability?viewPanel=20'
+        labels:
+          team: pakad
+          track: track4
+          severity: warning
+        isPaused: false
+      - uid: pakad-v2-regression
+        title: v2 prompt regression vs v1
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange:
+              from: 900
+              to: 0
+            datasourceUid: prometheus
+            model:
+              datasource:
+                type: prometheus
+                uid: prometheus
+              editorMode: code
+              expr: '((sum(rate(llm_groundedness_sum{prompt_version="v1"}[15m])) / clamp_min(sum(rate(llm_groundedness_count{prompt_version="v1"}[15m])), 0.001)) - (sum(rate(llm_groundedness_sum{prompt_version="v2"}[15m])) / clamp_min(sum(rate(llm_groundedness_count{prompt_version="v2"}[15m])), 0.001))) and (sum(increase(llm_requests_total{prompt_version="v2"}[15m])) > 20) and (sum(increase(llm_requests_total{prompt_version="v1"}[15m])) > 20)'
+              instant: true
+              range: false
+              refId: A
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              datasource:
+                type: __expr__
+                uid: __expr__
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator:
+                    type: gt
+                    params: [0.1]
+                  operator:
+                    type: and
+                  query:
+                    params: [C]
+                  reducer:
+                    type: last
+              refId: C
+        dashboardUid: pakad-track4
+        panelId: 17
+        noDataState: OK
+        execErrState: OK
+        for: 5m
+        annotations:
+          summary: 'v2 groundedness is more than 0.10 below v1, both with real traffic.'
+          runbook: 'Read the v1 vs v2 table, then Tempo traces filtered prompt_version=v2 and llm.quality.breach=true. Roll back prompt if cost also rose.'
+          dashboard: '/d/pakad-track4/llm-observability?viewPanel=17'
+        labels:
+          team: pakad
+          track: track4
+          severity: critical
+        isPaused: false
+      - uid: pakad-poor-retrieval
+        title: Poor retrieval score
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange:
+              from: 900
+              to: 0
+            datasourceUid: prometheus
+            model:
+              datasource:
+                type: prometheus
+                uid: prometheus
+              editorMode: code
+              expr: '-(sum(rate(llm_retrieval_score_sum[10m])) / clamp_min(sum(rate(llm_retrieval_score_count[10m])), 0.001)) and (sum(increase(llm_retrieval_score_count[10m])) > 20)'
+              instant: true
+              range: false
+              refId: A
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              datasource:
+                type: __expr__
+                uid: __expr__
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator:
+                    type: gt
+                    params: [-0.05]
+                  operator:
+                    type: and
+                  query:
+                    params: [C]
+                  reducer:
+                    type: last
+              refId: C
+        dashboardUid: pakad-track4
+        panelId: 12
+        noDataState: OK
+        execErrState: OK
+        for: 5m
+        annotations:
+          summary: 'Average retrieval score below 0.05 with real traffic. Negated so one threshold expression works.'
+          runbook: 'Check quality breaches by reason for poor_retrieval, then retrieval spans in Tempo and evidence in logs.'
+          dashboard: '/d/pakad-track4/llm-observability?viewPanel=12'
+        labels:
+          team: pakad
+          track: track4
+          severity: warning
+        isPaused: false

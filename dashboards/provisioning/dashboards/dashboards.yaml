@@ -1,0 +1,13 @@
+apiVersion: 1
+
+providers:
+  - name: pakad-track4
+    orgId: 1
+    folder: PAKAD Track 4
+    type: file
+    disableDeletion: false
+    updateIntervalSeconds: 10
+    allowUiUpdates: true
+    options:
+      path: /otel-lgtm/grafana/dashboards-json
+      foldersFromFilesStructure: false
